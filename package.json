@@ -1,0 +1,1 @@
+{ "name": "dot-signals-bot", "version": "1.0.0", "private": true, "scripts": { "start": "node scan.js", "test": "node test/run.js" }, "engines": { "node": ">=20" } }
