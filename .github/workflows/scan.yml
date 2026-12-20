@@ -1,0 +1,53 @@
+name: DOT SIGNALS scanner
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dot-signals-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Restore duplicate-protection state
+        run: mkdir -p state public
+
+      - name: Run scanner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOP_N: ${{ vars.TOP_N }}
+          COINS: ${{ vars.COINS }}
+          TP1_R: ${{ vars.TP1_R }}
+          TP2_R: ${{ vars.TP2_R }}
+          SIGNAL_AGE_DAYS: ${{ vars.SIGNAL_AGE_DAYS }}
+          PAIR_H4: ${{ vars.PAIR_H4 }}
+          PAIR_D1: ${{ vars.PAIR_D1 }}
+          PAIR_H1: ${{ vars.PAIR_H1 }}
+        run: python scanner.py
+
+      - name: Commit latest snapshot and deduplication state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/signals.json state/notified.json
+          git diff --cached --quiet || (git commit -m "Update DOT SIGNALS snapshot" && git push)
