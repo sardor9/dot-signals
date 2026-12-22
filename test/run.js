@@ -40,7 +40,7 @@ async function mock() {
     });
   });
   await new Promise(r => m.server.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + m.server.address().port;
-  m.env = { TG_TOKEN: 'TOK', TG_CHAT: '42', TG_BASE: base + '/tg', BS_BASE: base + '/bs', BITGET_BASE: base + '/bg', HEARTBEAT_UTC_HOUR: '-1', SOURCES: 'bs,bitget', TOP_N: '5', STATE_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ds-')), 'sent.json') };
+  m.env = { TG_TOKEN: 'TOK', TG_CHAT: '42', TG_BASE: base + '/tg', BS_BASE: base + '/bs', BITGET_BASE: base + '/bg', HEARTBEAT_UTC_HOUR: '-1', SOURCES: 'bs,bitget', TOP_N: '5', STATE_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ds-')), 'sent.json'), DATA_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-')), 'data.json') };
   m.cfg = over => S.loadConfig({ ...m.env, ...over }); m.stop = () => new Promise(r => m.server.close(r));
   return m;
 }
@@ -95,6 +95,22 @@ test('test xabari rejimi (TEST_MESSAGE=true) skanersiz xabar yuboradi', async ()
 test('xabar: qarama-qarshi signal ogohlantirishi va HTML himoyasi', () => {
   const g = { side: 'BUY', sym: '<b>X', pair: 'D1→H1', entry: 100, sl: 98, tp1: 102, tp2: 104, pattern: 'C2/C3', time: NOW - H };
   const t = S.buildMessage(g, S.loadConfig({}), 'Binance Spot', NOW, true); assert(t.includes('&lt;b&gt;X') && !t.includes('<b>X') && t.includes('⚠️ Shu coinda qarama-qarshi'));
+});
+test('data.json (dashboard uchun): maydonlar, narxlar, stabil coin yo\'q', async () => {
+  const m = await mock(); await S.run(m.cfg(), { now: NOW }); const d = JSON.parse(fs.readFileSync(m.env.DATA_FILE, 'utf8'));
+  if (process.env.DASH_OUT) fs.copyFileSync(m.env.DATA_FILE, process.env.DASH_OUT);   // dashboard testi uchun namuna
+  assert.strictEqual(d.updated, NOW); assert.strictEqual(d.source, 'Binance Spot'); assert.strictEqual(d.srcKey, 'bs'); assert.strictEqual(d.tvTemplate, 'BINANCE:{s}'); assert.deepStrictEqual(d.pairs, ['D1→H1']);
+  const g = d.signals.find(x => x.sym === 'AAAUSDT'); assert(g, 'AAAUSDT signali yo\'q'); for (const k of ['id', 'eng', 'side', 'entry', 'sl', 'tp1', 'tp2', 'R', 'time', 'status', 'pair', 'ltfMs', 'pattern']) assert(k in g, k + ' yo\'q');
+  assert(Math.abs(d.prices.AAAUSDT - F.bars[F.bars.length - 1].c) < 1e-9, 'narx oxirgi yopilgan sham'); assert(!('XYZUSDT' in d.prices) && !('USD1USDT' in d.prices));
+  assert(d.signals.every(x => NOW - x.time <= 14 * D)); await m.stop();
+});
+test('MAX_AGE_BARS katta bo\'lsa eski faol signallar ham yuboriladi (tekshiruv uchun), holat belgilanadi', async () => {
+  const a = await mock(); await S.run(a.cfg(), { now: NOW }); const b = await mock(); await S.run(b.cfg({ MAX_AGE_BARS: '600' }), { now: NOW });
+  assert(b.tg.length >= a.tg.length, `katta oynada kamroq: ${b.tg.length} < ${a.tg.length}`); await a.stop(); await b.stop();
+});
+test('Actions step summary yoziladi', async () => {
+  const m = await mock(); const f = path.join(os.tmpdir(), 'sum-' + Date.now() + '.md'); const r = await S.run(m.cfg({ GITHUB_STEP_SUMMARY: f }), { now: NOW });
+  const txt = fs.readFileSync(f, 'utf8'); assert(txt.includes('### Dot Signals') && txt.includes('Binance Spot') && /Faol signallar/.test(txt)); assert(typeof r.active === 'number'); await m.stop();
 });
 (async () => {
   let f = 0; for (const [n, fn] of tests) { try { await fn(); console.log('  ✓', n); } catch (e) { f++; console.log('  ✗', n, '\n     ', String(e.message).split('\n')[0]); if (process.env.V) console.log(e.stack); } }
