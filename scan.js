@@ -18,6 +18,7 @@ function loadConfig(env = process.env) {
     bases: { bs: s('BS_BASE', 'https://data-api.binance.vision'), bf: s('BF_BASE', 'https://fapi.binance.com'), by: s('BY_BASE', 'https://api.bybit.com'), bitget: s('BITGET_BASE', 'https://api.bitget.com') },
     block: s('BLOCK', 'USD1,U,RLUSD,USDC,USDE,FDUSD,NVDAB,SOXLB'), stateFile: s('STATE_FILE', path.join(__dirname, 'state', 'sent.json')),
     heartbeatHour: n('HEARTBEAT_UTC_HOUR', 4), concurrency: n('CONCURRENCY', 5),
+    dataFile: s('DATA_FILE', path.join(__dirname, 'docs', 'data.json')), historyDays: n('HISTORY_DAYS', 14), summaryFile: s('GITHUB_STEP_SUMMARY', ''),
   };
 }
 
@@ -41,16 +42,16 @@ function makeSources(cfg) {
   const B = cfg.bases;
   const byIv = { '5m': '5', '15m': '15', '1h': '60' }, bgIv = { '5m': '5m', '15m': '15m', '1h': '1H' };
   return {
-    bs: { name: 'Binance Spot', tv: s => 'BINANCE:' + s,
+    bs: { name: 'Binance Spot', tvT: 'BINANCE:{s}',
       universe: async () => (await getJson(B.bs + '/api/v3/ticker/24hr')).filter(x => okSym(x.symbol)).sort((a, b) => +b.quoteVolume - +a.quoteVolume).map(x => x.symbol),
       klines: async (s, tf) => (await getJson(`${B.bs}/api/v3/klines?symbol=${s}&interval=${tf}&limit=1000`)).map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })) },
-    bitget: { name: 'Bitget', tv: s => 'BITGET:' + s + '.P',
+    bitget: { name: 'Bitget', tvT: 'BITGET:{s}.P',
       universe: async () => (await getJson(B.bitget + '/api/v2/mix/market/tickers?productType=usdt-futures')).data.filter(x => okSym(x.symbol)).sort((a, b) => +(b.usdtVolume ?? b.quoteVolume) - +(a.usdtVolume ?? a.quoteVolume)).map(x => x.symbol),
       klines: async (s, tf) => (await getJson(`${B.bitget}/api/v2/mix/market/candles?symbol=${s}&productType=usdt-futures&granularity=${bgIv[tf]}&limit=1000`)).data.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })).sort((a, b) => a.t - b.t) },
-    bf: { name: 'Binance Futures', tv: s => 'BINANCE:' + s + '.P',
+    bf: { name: 'Binance Futures', tvT: 'BINANCE:{s}.P',
       universe: async () => (await getJson(B.bf + '/fapi/v1/ticker/24hr')).filter(x => okSym(x.symbol)).sort((a, b) => +b.quoteVolume - +a.quoteVolume).map(x => x.symbol),
       klines: async (s, tf) => (await getJson(`${B.bf}/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=1000`)).map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })) },
-    by: { name: 'Bybit', tv: s => 'BYBIT:' + s + '.P',
+    by: { name: 'Bybit', tvT: 'BYBIT:{s}.P',
       universe: async () => (await getJson(B.by + '/v5/market/tickers?category=linear')).result.list.filter(x => okSym(x.symbol)).sort((a, b) => +b.turnover24h - +a.turnover24h).map(x => x.symbol),
       klines: async (s, tf) => (await getJson(`${B.by}/v5/market/kline?category=linear&symbol=${s}&interval=${byIv[tf]}&limit=1000`)).result.list.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })).sort((a, b) => a.t - b.t) },
   };
@@ -97,9 +98,17 @@ function buildMessage(g, cfg, srcName, now, conflict) {
 function loadState(file) { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); s.sent = s.sent || {}; s.meta = s.meta || {}; return s; } catch (e) { return { sent: {}, meta: {} }; } }
 function saveState(file, st) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(st, null, 1) + '\n'); }
 
+/* ---------- dashboard uchun data.json (GitHub Pages) ---------- */
+function writeData(cfg, src, key, r, now) {
+  if (!cfg.dataFile) return;
+  const signals = r.hist.sort((a, b) => b.time - a.time).map(g => { const o = { ...g }; delete o.ageBars; return o; });
+  const out = { version: 1, updated: now, source: src.name, srcKey: key, tvTemplate: src.tvT, pairs: cfg.pairs.map(p => PAIRS[p].name), topN: cfg.topN, block: cfg.block, maxAgeBars: cfg.maxAgeBars, historyDays: cfg.historyDays, prices: r.prices, signals };
+  fs.mkdirSync(path.dirname(cfg.dataFile), { recursive: true }); fs.writeFileSync(cfg.dataFile, JSON.stringify(out));
+}
+
 /* ---------- skaner ---------- */
 async function scanWith(src, universe, cfg, now) {
-  const found = []; let total = 0, fails = 0;
+  const found = [], hist = [], prices = {}; let total = 0, fails = 0;
   for (const pk of cfg.pairs) {
     const P = PAIRS[pk], ltfMs = MS[P.ltf], htfMs = MS[P.htf]; const queue = universe.slice();
     const worker = async () => {
@@ -107,16 +116,19 @@ async function scanWith(src, universe, cfg, now) {
         total++;
         let bars; try { bars = (await src.klines(sym, P.ltf)).filter(b => b.t + ltfMs <= now); } catch (e) { fails++; continue; }
         if (bars.length < 100 || looksStable(bars)) continue;
+        prices[sym] = bars[bars.length - 1].c;
         for (const s of engine.computeAll(bars, htfMs, ltfMs, cfg.r1, cfg.r2)) {
-          if (s.status !== 'ACTIVE') continue;
-          const age = (now - (s.time + ltfMs)) / ltfMs; if (age < 0 || age > cfg.maxAgeBars) continue;
-          found.push({ ...s, sym, pairKey: pk, pair: P.name, id: [sym, pk, s.side, s.brkTime].join('|') });
+          const g = { ...s, sym, pairKey: pk, pair: P.name, htf: P.htf, ltf: P.ltf, ltfMs, id: [sym, pk, s.side, s.brkTime].join('|') };
+          g.ageBars = (now - (s.time + ltfMs)) / ltfMs;
+          if (g.ageBars < 0) continue;
+          if (now - s.time <= cfg.historyDays * 864e5) hist.push(g);
+          if (s.status === 'ACTIVE' && g.ageBars <= cfg.maxAgeBars) found.push(g);
         }
       }
     };
     await Promise.all(Array.from({ length: cfg.concurrency }, worker));
   }
-  return { found, total, fails };
+  return { found, hist, prices, total, fails };
 }
 
 async function run(cfg, { now = Date.now() } = {}) {
@@ -124,7 +136,7 @@ async function run(cfg, { now = Date.now() } = {}) {
   const st = loadState(cfg.stateFile); const SRC = makeSources(cfg); const today = tashkent(now).day;
   if (cfg.testMessage) { const ok = await sendTg(cfg, '✅ Dot Signals test xabari: Telegram ulanishi ishlayapti.', { silent: true }); console.log('Test xabari:', ok ? 'yuborildi' : 'YUBORILMADI'); return { exitCode: ok ? 0 : 1 }; }
   const block = new Set(cfg.block.toUpperCase().split(/[\s,;]+/).filter(Boolean).map(x => x.replace(/USDT$/, '')));
-  let used = null, result = null, lastErr = null;
+  let used = null, result = null, lastErr = null, usedKey = null;
   for (const key of cfg.sources) {
     const src = SRC[key]; if (!src) continue;
     let uni;
@@ -132,18 +144,21 @@ async function run(cfg, { now = Date.now() } = {}) {
     catch (e) { lastErr = `${src.name}: ${e.message}`; console.log('Manba ishlamadi —', lastErr); continue; }
     const r = await scanWith(src, uni, cfg, now);
     if (r.total && r.fails / r.total > 0.5) { lastErr = `${src.name}: ${r.fails}/${r.total} so'rov xato`; console.log('Manba ishlamadi —', lastErr); continue; }
-    used = src; result = r; break;
+    used = src; usedKey = key; result = r; break;
   }
   if (!used) {
     console.error('Hamma ma\'lumot manbalari ishlamadi. Oxirgi xato:', lastErr);
     if (!st.meta.lastErrorAt || now - st.meta.lastErrorAt > 6 * 36e5) { if (await sendTg(cfg, `⚠️ Dot Signals: ma'lumot manbalari ochilmadi.\n${esc(lastErr || '')}`)) st.meta.lastErrorAt = now; }
     saveState(cfg.stateFile, st); return { exitCode: 1 };
   }
-  console.log(`Manba: ${used.name} · ${result.total} so'rov, ${result.fails} xato · yangi signal nomzodlari: ${result.found.length}`);
+  console.log(`Manba: ${used.name} · ${result.total} so'rov, ${result.fails} xato · yangi signal nomzodlari (yoshi ≤ ${cfg.maxAgeBars} sham): ${result.found.length}`);
+  const act = result.hist.filter(g => g.status === 'ACTIVE' || g.status === 'TP1').sort((a, b) => b.time - a.time);
+  console.log(`Faol signallar (yoshidan qat'i nazar): ${act.length} ta` + (act.length ? ' — ' + act.slice(0, 8).map(g => `${g.sym} ${g.side} (${(g.ageBars * (MS[g.ltf] / 36e5)).toFixed(1)} soat oldin)`).join(', ') : ''));
+  writeData(cfg, used, usedKey, result, now);
   const sides = {}; for (const g of result.found) (sides[g.sym] = sides[g.sym] || new Set()).add(g.side);
   let sentNow = 0;
   for (const g of result.found.filter(x => !st.sent[x.id]).sort((a, b) => a.time - b.time)) {
-    const ok = await sendTg(cfg, buildMessage(g, cfg, used.name, now, sides[g.sym].size > 1), { url: 'https://www.tradingview.com/chart/?symbol=' + used.tv(g.sym) });
+    const ok = await sendTg(cfg, buildMessage(g, cfg, used.name, now, sides[g.sym].size > 1), { url: 'https://www.tradingview.com/chart/?symbol=' + used.tvT.replace('{s}', g.sym) });
     if (ok) { st.sent[g.id] = now; sentNow++; console.log('Yuborildi:', g.id); } else console.log('Yuborilmadi (keyingi safar qayta uriniladi):', g.id);
   }
   for (const [id, t] of Object.entries(st.sent)) if (now - t > 7 * 864e5) delete st.sent[id];   // 7 kundan eskilarini tozalaymiz
@@ -152,7 +167,8 @@ async function run(cfg, { now = Date.now() } = {}) {
     if (await sendTg(cfg, `🟢 Dot Signals ishlayapti\nManba: ${esc(used.name)} · Top ${cfg.topN} · ${cfg.pairs.map(p => PAIRS[p].name).join(' + ')}\nOxirgi 24 soatda: ${last24} ta signal`, { silent: true })) st.meta.lastHeartbeatDay = today;
   }
   saveState(cfg.stateFile, st);
-  return { exitCode: 0, sent: sentNow, source: used.name, candidates: result.found.length };
+  if (cfg.summaryFile) { try { fs.appendFileSync(cfg.summaryFile, `### Dot Signals\n- Manba: **${used.name}** · ${result.total} so'rov, ${result.fails} xato\n- Yangi signal nomzodlari (yoshi ≤ ${cfg.maxAgeBars} sham): **${result.found.length}**, yuborildi: **${sentNow}**\n- Faol signallar (har qanday yosh): **${act.length}**\n` + (act.length ? '\n| Coin | Tomon | Yosh |\n|---|---|---|\n' + act.slice(0, 10).map(g => `| ${g.sym} | ${g.side} | ${(g.ageBars * (MS[g.ltf] / 36e5)).toFixed(1)} soat |`).join('\n') + '\n' : '')); } catch (e) { /* */ } }
+  return { exitCode: 0, sent: sentNow, source: used.name, candidates: result.found.length, active: act.length };
 }
 
 if (require.main === module) run(loadConfig()).then(r => process.exit(r.exitCode)).catch(e => { console.error('FATAL:', e.message); process.exit(1); });
