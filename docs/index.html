@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dot Signals — D1→H1 (GitHub Actions)</title>
+<style>
+:root{--bg:#0b0e11;--panel:#12161c;--panel2:#171c24;--bd:#1f2631;--tx:#d7dde6;--mu:#7a8699;--buy:#2ebd85;--sell:#f6465d;--blue:#2962ff;--red:#f23645;--amb:#f0b90b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#0d1015;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.5px}.brand i{font-style:normal;color:var(--blue)}.brand u{text-decoration:none;color:var(--red)}
+.st{display:flex;align-items:center;gap:6px;color:var(--mu);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mu)}.dot.ok{background:var(--buy)}.dot.err{background:var(--sell)}.dot.load{background:var(--amb)}
+.sp{flex:1}
+button,select,input{font:inherit;color:var(--tx);background:var(--panel2);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:#34405a}
+.tape{overflow:hidden;white-space:nowrap;background:#0d1015;border-bottom:1px solid var(--bd);padding:7px 0}
+.tape .in{display:inline-block;padding-left:100%;animation:sc 60s linear infinite}
+.tape:hover .in{animation-play-state:paused}
+@keyframes sc{to{transform:translateX(-100%)}}
+.ti{margin-right:34px}.ti b.buy{color:var(--buy)}.ti b.sell{color:var(--sell)}
+main{padding:16px;max-width:1280px;margin:0 auto}
+h2{font-size:12px;letter-spacing:1.5px;color:var(--mu);margin:22px 0 10px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.stat span{color:var(--mu);font-size:11px;display:block}.stat b{font-size:18px}
+.pl2{display:flex;gap:26px;margin-top:2px}.pl2 .pc{display:flex;flex-direction:column;gap:3px}.pl2 small{font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.chip{padding:5px 10px;border-radius:999px;background:var(--panel2);border:1px solid var(--bd);cursor:pointer;color:var(--mu)}
+.chip.on{color:var(--tx);border-color:var(--blue);background:#14203f}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--bd);border-left:3px solid var(--mu);border-radius:8px;padding:12px}
+.card.BUY{border-left-color:var(--buy)}.card.SELL{border-left-color:var(--sell)}
+.ch{display:flex;align-items:center;gap:8px}
+.sym{font-weight:700;font-size:15px}
+.tag{font-size:10px;padding:2px 6px;border-radius:4px;background:var(--panel2);border:1px solid var(--bd);color:var(--mu)}
+.side{margin-left:auto;font-weight:700;padding:2px 8px;border-radius:4px}
+.side.BUY{background:rgba(46,189,133,.15);color:var(--buy)}.side.SELL{background:rgba(246,70,93,.15);color:var(--sell)}
+.dotb{font-size:14px}.dotb.BUY{color:var(--blue)}.dotb.SELL{color:var(--red)}
+.meta{color:var(--mu);font-size:11px;margin:4px 0 8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.g div{background:var(--panel2);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;cursor:pointer}
+.g div:hover{border-color:#34405a}.g small{display:block;color:var(--mu);font-size:10px}
+.g .sl b{color:var(--sell)}.g .tp b{color:var(--buy)}
+.foot{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--mu)}
+.badge{padding:1px 7px;border-radius:4px;font-weight:600}
+.badge.ACTIVE{background:#1d2a45;color:#7aa2ff}.badge.TP1{background:rgba(46,189,133,.15);color:var(--buy)}
+.badge.TP2{background:rgba(46,189,133,.25);color:var(--buy)}.badge.SL{background:rgba(246,70,93,.2);color:var(--sell)}
+.pos{color:var(--buy)}.neg{color:var(--sell)}
+.tw{overflow:auto;background:var(--panel);border:1px solid var(--bd);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{color:var(--mu);font-size:11px;font-weight:600;position:sticky;top:0;background:var(--panel)}
+.empty{color:var(--mu);padding:20px;text-align:center;background:var(--panel);border:1px dashed var(--bd);border-radius:8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:30px 12px;overflow:auto}
+.modal.on{display:flex}
+.mb{position:relative;background:var(--panel);border:1px solid var(--bd);border-radius:10px;width:100%;max-width:520px;padding:18px}
+.x{position:absolute;top:8px;right:10px;font-size:18px;padding:2px 9px}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.f label{display:block;color:var(--mu);font-size:11px;margin-bottom:3px}
+.f input,.f select{width:100%}.f .w{grid-column:1/3}
+.note{color:var(--mu);font-size:11px;margin-top:14px}
+.foot2{color:var(--mu);font-size:11px;margin:26px 0 8px;line-height:1.6}
+.scanonly{display:none!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><i>●</i> DOT <u>●</u> SIGNALS</div>
+  <div class="st"><span class="dot" id="sd"></span><span id="stx">—</span></div>
+  <div class="sp"></div>
+  <button id="bRef">↻ Yangilash</button>
+  <button id="bExp">📤 Tahlil</button>
+  <button id="bSet">⚙ Sozlamalar</button>
+</div>
+<div class="tape"><div class="in" id="tape">yuklanmoqda…</div></div>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="bar">
+    <span class="chip on" data-k="eng" data-v="">Hammasi</span>
+    <span class="chip" data-k="eng" data-v="PRO">PRO ●</span>
+    <span style="width:10px"></span>
+    <span class="chip on" data-k="side" data-v="">BUY+SELL</span>
+    <span class="chip" data-k="side" data-v="BUY">BUY</span>
+    <span class="chip" data-k="side" data-v="SELL">SELL</span>
+    <span style="width:10px"></span>
+    <span class="chip on" data-k="pair" data-v="">Barcha juftlik</span>
+    <span class="chip" data-k="pair" data-v="H4→M15">H4→M15</span>
+    <span class="chip" data-k="pair" data-v="D1→H1">D1→H1</span>
+    <span class="chip" data-k="pair" data-v="H1→M5">H1→M5</span>
+    <input id="q" placeholder="Qidirish (BTC…)" style="margin-left:auto;width:160px">
+  </div>
+  <h2>FAOL SIGNALLAR</h2>
+  <div class="stats" id="pl" style="margin-bottom:12px"></div>
+  <div class="cards" id="cards"></div>
+  <h2>TARIX (TP / SL)</h2>
+  <div class="tw"><table><thead><tr><th>Vaqt</th><th>Symbol</th><th>Tur</th><th>Side</th><th>Entry</th><th>SL (●)</th><th>TP1</th><th>TP2</th><th>Natija</th><th>$ natija</th><th>Yopilgan</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div class="foot2">
+    <b>PRO ●</b> = Fractal Model [Pro+] "protected swing" nuqtasi: HTF sweep (T-Spot, C2/C3 yoki C2/C4) dan keyin CISD tasdiqlanganda sweep ekstremumiga qo'yiladigan ●.<br>
+    Vaqtlar Toshkent (UTC+5). Signallar GitHub Actions da har soat skanerlanadi (stabil coinlar va qora ro'yxat chiqarilgan), bu sahifa faqat natijani ko'rsatadi.<br>Juftliklar: <b>H1→M5</b>, <b>H4→M15</b> (H4 oldingi shamni sweep qiladi, M15 da ● chiqqanda kirish) va <b>D1→H1</b> (D1 sweep, H1 da ●). Ikkalasi bir vaqtda skanerlanadi.<br>SL = ● narxi (himoyalangan swing). TP1/TP2 = Entry dan R × ko'paytma (Sozlamalarda). Bu Pine ko'rsatmasi emas, ● dan olingan taxminiy signal; savdodan oldin TradingView'dagi indikator bilan solishtiring.
+  </div>
+</main>
+
+<div class="modal" id="emod"><div class="mb" style="max-width:720px">
+  <button class="x" id="ex">×</button>
+  <b>Strategiya tahlili — eksport</b>
+  <div class="note" style="margin-top:4px">Quyidagi matnni nusxalab Claude'ga (yoki boshqa joyga) yuborib, strategiya yaxshi yoki yo'qligini so'rashingiz mumkin.</div>
+  <textarea id="eText" readonly style="width:100%;height:340px;margin-top:10px;background:var(--panel2);border:1px solid var(--bd);border-radius:8px;padding:10px;color:var(--tx);font:12px/1.5 ui-monospace,monospace;resize:vertical"></textarea>
+  <div style="margin-top:10px;display:flex;gap:8px">
+    <button id="eCopy" style="border-color:var(--blue)">📋 Nusxalash</button>
+    <button id="eDl">⬇ .txt yuklash</button>
+    <button id="eJson">⬇ .json yuklash</button>
+  </div>
+</div></div>
+<div class="modal" id="mod"><div class="mb">
+  <button class="x" id="mx">×</button>
+  <b>Sozlamalar</b>
+  <div class="f">
+    <div class="w scanonly"><label>Juftliklar (HTF sweep → LTF dot)</label>
+      <label style="color:var(--tx);font-size:13px"><input type="checkbox" id="sP1" style="width:auto"> H4 sweep → M15 dot</label>
+      <label style="color:var(--tx);font-size:13px"><input type="checkbox" id="sP2" style="width:auto"> D1 sweep → H1 dot</label>
+      <label style="color:var(--tx);font-size:13px"><input type="checkbox" id="sP3" style="width:auto"> H1 sweep → M5 dot</label></div>
+    <div class="w scanonly"><label>Ma'lumot manbai</label><select id="sSrc"><option value="auto">Avto (ishlaganini topadi)</option><option value="bf">Binance Futures</option><option value="bs">Binance Spot</option><option value="by">Bybit Futures</option></select></div>
+    <div class="scanonly"><label>Top N (hajm bo'yicha)</label><input id="sTop" type="number" min="1" max="60"></div>
+    <div class="scanonly"><label>Yangilash</label><select id="sInt"><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></div>
+    <div><label>TP1 (R)</label><input id="sR1" type="number" step="0.5" min="0.5"></div>
+    <div><label>TP2 (R)</label><input id="sR2" type="number" step="0.5" min="1"></div>
+    <div><label>Savdo hajmi ($)</label><input id="sSize" type="number" min="1" step="1"></div>
+    <div><label>Leverage (x)</label><input id="sLev" type="number" min="1" step="1"></div>
+    <div class="w"><label>Futures komissiyasi (savdo hajmi × leverage dan olinadi)</label><select id="sFee"><option value="bitget">Bitget futures — taker 0.06% / maker 0.02%</option><option value="binance">Binance futures — taker 0.05% / maker 0.02%</option><option value="none">Komissiyasiz</option><option value="custom">Maxsus</option></select></div>
+    <div><label>Taker % (kirish va SL)</label><input id="sFeeT" type="number" step="0.001" min="0"></div>
+    <div><label>Maker % (TP limit)</label><input id="sFeeM" type="number" step="0.001" min="0"></div>
+    <div class="w"><label>Signal yoshi chegarasi (kun) — shundan eskilari ko'rsatilmaydi</label><input id="sAge" type="number" min="1" max="60"></div>
+    <div class="w scanonly"><label>Coinlar — o'zingiz tanlang (vergul bilan: BTC, ETH, SOL…). Bo'sh qoldirsangiz Top N (hajm bo'yicha)</label><textarea id="sCoins" rows="2" style="width:100%;background:var(--panel2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px 10px"></textarea></div>
+    <div class="w scanonly"><label>Savdo qilinmaydigan coinlar — qora ro'yxat (vergul bilan: USD1, U, NVDAB…). USDT juftligi avtomatik</label><textarea id="sBlock" rows="2" style="width:100%;background:var(--panel2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px 10px"></textarea>
+      <label style="color:var(--tx);font-size:13px"><input type="checkbox" id="sStab" style="width:auto"> Stabil coinlarni avtomatik chiqarib tashlash (nomi …USD bilan tugaydi yoki narxi ≈ $1 va deyarli o'zgarmaydi)</label></div>
+    <div class="w scanonly"><label>Telegram bot token</label><input id="sTok" type="password" placeholder="123456:ABC…"></div>
+    <div class="w scanonly"><label>Telegram chat id</label><input id="sChat"></div>
+  </div>
+  <div style="margin-top:14px;display:flex;gap:8px"><button id="sSave" style="border-color:var(--blue)">Saqlash</button><button id="sTest" class="scanonly">Telegram test</button></div>
+  <div class="note" id="scanInfo" style="margin-bottom:8px"></div>
+  <div class="note">Sozlamalar faqat shu brauzerda (localStorage) saqlanadi. Signallar GitHub Actions dan keladi (har soat yangilanadi). Bu yerda faqat hisob-kitob sozlamalari (hajm, leverage, komissiya, R, yosh chegarasi) o'zgaradi.</div>
+</div></div>
+
+<script>
+/* ===== Dot-signal engine: port of Pine "Fractal Model [Pro+]" (protected swing ●).
+   bars = CLOSED LTF candles [{t,o,h,l,c}], t = open time (ms). ===== */
+
+function sweepMid(h, l, o, c) {
+  const lh = Math.log(h), ll = Math.log(l), lo = Math.log(o), lc = Math.log(c);
+  const body = Math.abs(lc - lo), up = lh - Math.max(lo, lc), lw = Math.min(lo, lc) - ll;
+  let m;
+  if (Math.max(up, lw) > body) m = up > lw ? lh - up / 2 : ll + lw / 2;
+  else m = (lh + ll) / 2;
+  return Math.exp(m);
+}
+
+/* ---------- PRO+ : protected swing dot (T-Spot standard + expansive, body-based CISD) ---------- */
+function detectCISD(bars, c2, bull, maxJ) {
+  const bc = bars[c2];
+  let sh = Math.max(bc.o, bc.c), sl = Math.min(bc.o, bc.c);
+  let tv = bull ? bc.l : bc.h, tb = c2;
+  for (let k = 1; k <= 20; k++) {
+    const cb = c2 - k; if (cb < 0) break;
+    const x = bars[cb], isBullC = x.c > x.o;
+    if (bull ? !isBullC : isBullC) {
+      sh = Math.max(sh, Math.max(x.o, x.c)); sl = Math.min(sl, Math.min(x.o, x.c));
+      if (bull ? x.l < tv : x.h > tv) { tv = bull ? x.l : x.h; tb = cb; }
+    } else break;
+  }
+  // search forward for the actual close that breaks the CISD level — up to maxJ
+  // (the window Pine allows: roughly 2 more HTF periods before invalidation/C4)
+  let brk = -1;
+  for (let j = c2 + 1; j <= maxJ; j++) {
+    const x = bars[j];
+    if (bull ? x.c > sh : x.c < sl) { brk = j; break; }
+    // invalidation: if price takes out the swing extreme before CISD triggers, this setup is dead
+    if (bull ? x.l < tv : x.h > tv) return null;
+  }
+  if (brk < 0) return null;
+  return { brk, tb, tv, level: bull ? sh : sl };
+}
+
+function proSignals(bars, htfMs) {
+  const out = []; const candles = []; let prevB = null;
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i], bk = Math.floor(b.t / htfMs);
+    if (bk !== prevB) {
+      prevB = bk;
+      candles.unshift({ o: b.o, h: b.h, l: b.l, c: b.c, t: b.t, hi: i, li: i });
+      if (candles.length > 5) candles.pop();
+      if (candles.length >= 4) {
+        const L = candles[1], P = candles[2], PP = candles[3];
+        const outside = L.h > P.h && L.l < P.l && L.c > P.l && L.c < P.h;
+        if (outside) continue;
+        const sm = sweepMid(L.h, L.l, L.o, L.c);
+        let hit = null;
+        if (L.h > P.h && L.c < P.h && L.c < sm) hit = { bull: false, c2: L.hi, kind: 'C2/C3' };
+        else if (L.l < P.l && L.c > P.l && L.c > sm) hit = { bull: true, c2: L.li, kind: 'C2/C3' };
+        else if (P.h > PP.h && L.c < Math.max(P.o, P.c) && L.c < sm &&
+          (P.c >= sweepMid(P.h, P.l, P.o, P.c) || P.c >= PP.h || (P.h > PP.h && P.l < PP.l && P.c > PP.l && P.c < PP.h)))
+          hit = { bull: false, c2: P.hi, kind: 'C2/C4' };
+        else if (P.l < PP.l && L.c > Math.min(P.o, P.c) && L.c > sm &&
+          (P.c <= sweepMid(P.h, P.l, P.o, P.c) || P.c <= PP.l || (P.h > PP.h && P.l < PP.l && P.c > PP.l && P.c < PP.h)))
+          hit = { bull: true, c2: P.li, kind: 'C2/C4' };
+        if (hit) {
+          const htfBars = Math.max(1, Math.round(htfMs / (bars[1] ? bars[1].t - bars[0].t : htfMs)));
+          const maxJ = Math.min(bars.length - 1, hit.c2 + htfBars * 3);
+          const d = detectCISD(bars, hit.c2, hit.bull, maxJ);
+          if (d) {
+            const eb = bars[d.brk], entry = eb.c;
+            out.push({
+              eng: 'PRO', side: hit.bull ? 'BUY' : 'SELL', pattern: hit.kind,
+              time: eb.t, entryIdx: d.brk, entry, swing: d.tv, swingTime: bars[d.tb].t,
+              level: d.level, brkTime: eb.t, startEval: d.brk + 1
+            });
+          }
+        }
+      }
+    } else {
+      const c = candles[0];
+      if (b.h > c.h) { c.h = b.h; c.hi = i; }
+      if (b.l < c.l) { c.l = b.l; c.li = i; }
+      c.c = b.c;
+    }
+  }
+  return out;
+}
+
+/* ---------- outcome tracking: SL = dot swing, TP = R multiples ---------- */
+function evalOutcome(sig, bars, r1, r2, ltfMs) {
+  const bull = sig.side === 'BUY', R = Math.abs(sig.entry - sig.swing);
+  sig.R = R;
+  sig.tp1 = bull ? sig.entry + R * r1 : sig.entry - R * r1;
+  sig.tp2 = bull ? sig.entry + R * r2 : sig.entry - R * r2;
+  sig.sl = sig.swing; sig.tp1Hit = false; sig.status = 'ACTIVE'; sig.closeTime = null;
+  for (let j = sig.startEval; j < bars.length; j++) {
+    const x = bars[j];
+    const slHit = bull ? x.l <= sig.sl : x.h >= sig.sl;
+    if (slHit) { sig.status = 'SL'; sig.closeTime = x.t + ltfMs; return sig; }
+    if (!sig.tp1Hit && (bull ? x.h >= sig.tp1 : x.l <= sig.tp1)) sig.tp1Hit = true;
+    if (bull ? x.h >= sig.tp2 : x.l <= sig.tp2) { sig.status = 'TP2'; sig.closeTime = x.t + ltfMs; return sig; }
+  }
+  if (sig.tp1Hit) sig.status = 'TP1';
+  return sig;
+}
+
+function computeAll(bars, htfMs, ltfMs, r1, r2) {
+  const sigs = proSignals(bars, htfMs);
+  sigs.forEach(s => evalOutcome(s, bars, r1, r2, ltfMs));
+  sigs.sort((a, b) => b.time - a.time);
+  return sigs;
+}
+
+if (typeof module !== 'undefined') module.exports = { computeAll, proSignals, evalOutcome, sweepMid };
+
+</script>
+<script>
+const $=s=>document.querySelector(s);
+const KEY='dotsig_settings_v1', NKEY='dotsig_notified_v1';
+const DEF={src:'auto',pairs:{h4:true,d1:true,h1:true},top:20,int:300,r1:1,r2:2,size:10,lev:25,age:3,coins:'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT',block:'USD1, U, RLUSD, USDC, USDE, FDUSD, NVDAB, SOXLB',noStable:true,fee:'bitget',feeT:0.06,feeM:0.02,tok:'',chat:''};
+let S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'));
+let notified=new Set(JSON.parse(localStorage.getItem(NKEY)||'[]'));
+let ALL=[], PRICE={}, busy=false, timer=null, filt={eng:'',side:'',pair:'',q:''};
+const MS={'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'1d':864e5};
+const fmt=p=>{if(p==null||isNaN(p))return'—';const a=Math.abs(p);return p.toFixed(a>=1000?2:a>=1?4:a>=0.01?5:7)};
+const _tkF=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tashkent',hourCycle:'h23',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const tm=t=>{if(!t)return'—';const p=Object.fromEntries(_tkF.formatToParts(new Date(t)).map(x=>[x.type,x.value]));return p.day+'.'+p.month+' '+p.hour+':'+p.minute};
+const rrv=g=>{const rk=qty(g)*(g.R||0);if(!rk)return g.status==='TP2'?S.r2:(g.status==='SL'?-1:0);return g.status==='TP2'?usd(g,g.tp2,'m')/rk:(g.status==='SL'?usd(g,g.sl)/rk:0)};
+function computeAll2(bars,p){return computeAll(bars,MS[p[1]],MS[p[2]],S.r1,S.r2)}
+const tv=s=>'https://www.tradingview.com/chart/?symbol='+(CUR?CUR.tv(s):'BINANCE:'+s+'.P');
+function qty(g){return (S.size*S.lev)/g.entry}
+/* Komissiya: savdo hajmi × leverage (notional) dan olinadi. Kirish va SL = taker, TP (limit) = maker */
+const FEE=()=>({t:(+S.feeT||0)/100,m:(+S.feeM||0)/100});
+function feeOf(g,price,kind){const q=qty(g),f=FEE();return q*g.entry*f.t+q*price*(kind==='m'?f.m:f.t)}
+function usd(g,price,kind){const sign=g.side==='BUY'?1:-1;return qty(g)*(price-g.entry)*sign-feeOf(g,price,kind)}
+const fmtU=v=>(v>=0?'+$':'-$')+Math.abs(v).toFixed(2);
+const setSt=(c,t)=>{$('#sd').className='dot '+c;$('#stx').textContent=t};
+const PAIRS=[['h4','4h','15m','H4→M15'],['d1','1d','1h','D1→H1'],['h1','1h','5m','H1→M5']];
+let CUR=null;
+
+async function jget(u){
+  for(let a=0;;a++){
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+    try{const r=await fetch(u,{signal:c.signal});if(r.ok)return await r.json();const e=new Error(r.status);e.status=r.status;throw e}
+    catch(e){const st=e.status;if(!(st===429||st===418||st>=500)||a>=2)throw e;await new Promise(z=>setTimeout(z,1200*(a+1)))}
+    finally{clearTimeout(t)}
+  }
+}
+const BYI={'5m':'5','15m':'15','30m':'30','1h':'60','2h':'120','4h':'240','1d':'D'};
+const pxMap=a=>{const o={};a.forEach(x=>o[x.symbol]=+x.price);return o};
+const SRC=[
+ {id:'bf',name:'Binance Futures',tv:s=>'BINANCE:'+s+'.P',
+  uni:async()=>(await jget('https://fapi.binance.com/fapi/v1/ticker/24hr')).map(x=>({s:x.symbol,v:+x.quoteVolume})),
+  kl:async(s,tf)=>(await jget(`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=1500`)).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]})),
+  px:async()=>pxMap(await jget('https://fapi.binance.com/fapi/v1/ticker/price'))},
+ {id:'bs',name:'Binance Spot',tv:s=>'BINANCE:'+s,
+  uni:async()=>(await jget('https://data-api.binance.vision/api/v3/ticker/24hr')).map(x=>({s:x.symbol,v:+x.quoteVolume})),
+  kl:async(s,tf)=>(await jget(`https://data-api.binance.vision/api/v3/klines?symbol=${s}&interval=${tf}&limit=1000`)).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]})),
+  px:async()=>pxMap(await jget('https://data-api.binance.vision/api/v3/ticker/price'))},
+ {id:'by',name:'Bybit Futures',tv:s=>'BYBIT:'+s+'.P',
+  uni:async()=>(await jget('https://api.bybit.com/v5/market/tickers?category=linear')).result.list.map(x=>({s:x.symbol,v:+x.turnover24h})),
+  kl:async(s,tf)=>(await jget(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${BYI[tf]}&limit=1000`)).result.list.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]})).reverse(),
+  px:async()=>{const o={};(await jget('https://api.bybit.com/v5/market/tickers?category=linear')).result.list.forEach(x=>o[x.symbol]=+x.lastPrice);return o}}
+];
+/* Savdo qilinmaydigan coinlar: qo'lda qora ro'yxat + stabil coinlar (nomi bo'yicha) */
+const STABLE_RE=/^(USD1|U|RLUSD|USDC|USDE|USDS|USDP|USDD|FDUSD|TUSD|BUSD|DAI|PYUSD|AEUR|EURI|EUR|TRY|BFUSD|XUSD|USDX|UST|SUSD|GUSD|LUSD|CUSD|AUSD)$|USD$/;
+let BLK=new Set();
+function blockSet(){return new Set((S.block||'').toUpperCase().split(/[\s,;]+/).filter(Boolean).map(x=>x.replace(/USDT$/,'')))}
+function blocked(sym){const b=sym.replace(/USDT$/,'');return BLK.has(b)||(S.noStable!==false&&STABLE_RE.test(b))}
+/* Nomi tanish bo'lmagan stabil coin: narx ≈ $1 va butun oynada deyarli o'zgarmaydi */
+function looksStable(bars){let hi=-Infinity,lo=Infinity,sum=0;for(const b of bars){if(b.h>hi)hi=b.h;if(b.l<lo)lo=b.l;sum+=b.c}const avg=sum/bars.length;return avg>0.97&&avg<1.03&&(hi/lo-1)<0.02}
+async function universe(){
+  BLK=blockSet();
+  const order=S.src==='auto'?(CUR?[CUR,...SRC.filter(x=>x!==CUR)]:SRC):SRC.filter(x=>x.id===S.src);
+  const bad=/^(USDC|BUSD|TUSD|FDUSD|USDP|DAI|EUR|TRY)USDT$/;
+  for(const src of order){
+    try{
+      const t=await src.uni();
+      const want=(S.coins||'').toUpperCase().split(/[\s,;]+/).filter(Boolean).map(x=>/USDT$/.test(x)?x:x+'USDT'),have=new Set(t.map(x=>x.s));
+      const l=want.length?want.filter(x=>have.has(x)&&!blocked(x)):t.filter(x=>/^[A-Z0-9]+USDT$/.test(x.s)&&!bad.test(x.s)&&!blocked(x.s)&&!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.s)).sort((a,b)=>b.v-a.v).slice(0,S.top).map(x=>x.s);
+      if(l.length){CUR=src;return l}
+    }catch(e){}
+  }
+  throw new Error("Hech bir manba ochilmadi (Binance/Bybit bloklangan bo'lishi mumkin — VPN yoqib ko'ring yoki Sozlamalarda boshqa manba tanlang)");
+}
+async function klines(sym,tf){
+  const k=await CUR.kl(sym,tf),ltf=MS[tf],now=Date.now();
+  return k.filter(b=>b.t+ltf<=now);
+}
+async function cycle(){
+  if(busy)return;busy=true;setSt('load','yuklanmoqda…');
+  try{
+    const r=await fetch('data.json?'+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error(r.status===404?"data.json topilmadi — Action hali ishlamagan (Actions bo'limida 'Dot Signals' ni ishga tushiring)":'HTTP '+r.status);
+    const d=await r.json();
+    ALL=(d.signals||[]).slice().sort((x,y)=>y.time-x.time);
+    PRICE=Object.assign({},d.prices||{});
+    const known=SRC.find(x=>x.id===d.srcKey);
+    CUR=known?Object.assign({},known,{tv:s=>d.tvTemplate.replace('{s}',s)}):{name:d.source,tv:s=>d.tvTemplate.replace('{s}',s)};
+    document.querySelectorAll('.chip[data-k="pair"]').forEach(c=>{if(c.dataset.v&&!(d.pairs||[]).includes(c.dataset.v))c.style.display='none'});
+    $('#scanInfo').innerHTML=`<b>Skaner sozlamalari (GitHub Actions, workflow faylida o'zgartiriladi):</b><br>Manba: ${d.source} · Top ${d.topN} coin (hajm bo'yicha) · Juftlik: ${(d.pairs||[]).join(' + ')} · Har soat<br>Signal yoshi: ≤ ${d.maxAgeBars||3} sham · Qora ro'yxat: ${d.block||'—'} + stabil coinlar avtomatik`;
+    render();
+    const ageH=(Date.now()-d.updated)/36e5;
+    setSt(ageH>3?'err':'ok',`${d.source} · ${d.topN} coin · ${(d.pairs||[]).join(' + ')} · yangilangan ${tm(d.updated)} (UTC+5)`+(ageH>3?` · DIQQAT: ma'lumot ${ageH.toFixed(1)} soat eski — Actions ishlamayotgan bo'lishi mumkin`:''));
+  }catch(e){setSt('err','Xato: '+e.message)}
+  busy=false;
+}
+function visible(){
+  const lim=Date.now()-S.age*864e5;
+  return ALL.filter(g=>g.time>=lim&&(!filt.eng||g.eng===filt.eng)&&(!filt.side||g.side===filt.side)&&(!filt.pair||g.pair===filt.pair)&&(!filt.q||g.sym.includes(filt.q)));
+}
+const isOpen=g=>g.status==='ACTIVE'||g.status==='TP1';
+const engTxt=()=>'PRO ●';
+function copyEl(e){const v=e.currentTarget.dataset.v;navigator.clipboard&&navigator.clipboard.writeText(v);const b=e.currentTarget.querySelector('b'),o=b.textContent;b.textContent='nusxalandi';setTimeout(()=>b.textContent=o,700)}
+function render(){
+  const V=visible(),open=V.filter(isOpen),closed=V.filter(g=>!isOpen(g));
+  // tape
+  $('#tape').innerHTML=V.slice(0,14).map(g=>`<span class="ti"><b class="${g.side.toLowerCase()}">● ${g.side}</b> ${g.sym} <span style="color:var(--mu)">${engTxt(g)}</span> ${fmt(g.entry)}</span>`).join('')||'<span class="ti" style="color:var(--mu)">hozircha signal yo\'q</span>';
+  // stats
+  const w=closed.filter(g=>g.status==='TP2').length,l=closed.filter(g=>g.status==='SL').length;const totU=closed.reduce((a,g)=>a+(g.status==='TP2'?usd(g,g.tp2,'m'):usd(g,g.sl)),0);
+  $('#stats').innerHTML=[['Faol',open.length],['Yopilgan',closed.length],['TP2 / SL',w+' / '+l],['Win-rate',(w+l)?Math.round(w/(w+l)*100)+'%':'—'],['Sof natija ($'+S.size+'/savdo)',fmtU(totU)],['PRO ● signallar',V.length]].map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');
+  // faol signallar: floating foyda/zarar (komissiya bilan, bozor narxida yopilsa — taker)
+  const lv=open.map(g=>{const p=PRICE[g.sym];if(p==null)return null;const u=usd(g,p),rk=qty(g)*(g.R||0);return{g,u,r:rk?u/rk:0}}).filter(Boolean);
+  if(lv.length){
+    const pr=lv.filter(x=>x.u>0),ls=lv.filter(x=>x.u<=0),sm=a=>a.reduce((s,x)=>s+x.u,0),tot=sm(lv),totR=lv.reduce((s,x)=>s+x.r,0);
+    const srt=lv.slice().sort((a,b)=>b.u-a.u),bst=srt[0],wst=srt[srt.length-1];
+    const cl=v=>v>=0?'pos':'neg',tile=(a,b,c,s)=>`<div class="stat"><span>${a}</span><b class="${c||''}">${b}</b>${s?`<span style="margin-top:3px">${s}</span>`:''}</div>`;
+    $('#pl').style.display='';
+    $('#pl').innerHTML=[
+      tile('Faol P/L (sof)',fmtU(tot),cl(tot),'komissiya bilan · '+lv.length+' ta signal'),
+      `<div class="stat"><span>Foyda / Zarar</span><div class="pl2"><div class="pc"><b class="pos">${pr.length}</b><small class="pos">${pr.length?fmtU(sm(pr)):'—'}</small></div><div class="pc"><b class="neg">${ls.length}</b><small class="neg">${ls.length?fmtU(sm(ls)):'—'}</small></div></div></div>`,
+      tile('Jami R (faol)',(totR>=0?'+':'')+totR.toFixed(2)+'R',cl(totR)),
+      tile('Eng yaxshi',bst.g.sym.replace(/USDT$/,''),cl(bst.u),fmtU(bst.u)+' · '+(bst.r>=0?'+':'')+bst.r.toFixed(2)+'R'),
+      tile('Eng yomon',wst.g.sym.replace(/USDT$/,''),cl(wst.u),fmtU(wst.u)+' · '+(wst.r>=0?'+':'')+wst.r.toFixed(2)+'R')
+    ].join('');
+  }else{$('#pl').style.display='none';$('#pl').innerHTML=''}
+  // cards
+  $('#cards').innerHTML=open.length?open.map(g=>{
+    const p=PRICE[g.sym],r=p!=null&&g.R?((g.side==='BUY'?p-g.entry:g.entry-p)/g.R):null;const liveU=p!=null?usd(g,p):null;
+    return `<div class="card ${g.side}"><div class="ch"><span class="dotb ${g.side}">●</span><a class="sym" href="${tv(g.sym)}" target="_blank">${g.sym}</a><span class="tag">${engTxt(g)}</span><span class="side ${g.side}">${g.side}</span></div>
+    <div class="meta">${g.pair} · ${g.pattern} · ${tm(g.time)}</div>
+    <div class="g"><div data-v="${g.entry}"><small>ENTRY</small><b>${fmt(g.entry)}</b></div><div class="sl" data-v="${g.sl}"><small>SL (● swing) · ${fmtU(usd(g,g.sl))}</small><b>${fmt(g.sl)}</b></div>
+    <div class="tp" data-v="${g.tp1}"><small>TP1 · ${S.r1}R · ${fmtU(usd(g,g.tp1,'m'))}</small><b>${fmt(g.tp1)}</b></div><div class="tp" data-v="${g.tp2}"><small>TP2 · ${S.r2}R · ${fmtU(usd(g,g.tp2,'m'))}</small><b>${fmt(g.tp2)}</b></div></div>
+    <div class="foot"><span>Hozir ${fmt(p)} ${r!=null?`<span class="${r>=0?'pos':'neg'}">${r>=0?'+':''}${r.toFixed(2)}R · ${fmtU(liveU)}</span>`:''}</span><span class="badge ${g.status}">${g.status==='TP1'?'TP1 ✓':'FAOL'}</span></div></div>`}).join(''):'<div class="empty" style="grid-column:1/-1">Hozircha faol signal yo\'q. ● faqat HTF sweep + CISD shakllangandan keyin chiqadi; bu normal.</div>';
+  document.querySelectorAll('.g div').forEach(d=>d.onclick=copyEl);
+  // history
+  $('#hist').innerHTML=closed.slice(0,200).map(g=>{const u=g.status==='TP2'?usd(g,g.tp2,'m'):usd(g,g.sl);return `<tr><td>${tm(g.time)}</td><td><a href="${tv(g.sym)}" target="_blank">${g.sym}</a></td><td>${engTxt(g)} <span style="color:var(--mu)">${g.pattern} · ${g.pair}</span></td><td class="${g.side==='BUY'?'pos':'neg'}">${g.side}</td><td>${fmt(g.entry)}</td><td>${fmt(g.sl)}</td><td>${fmt(g.tp1)}</td><td>${fmt(g.tp2)}</td><td><span class="badge ${g.status}">${g.status}</span></td><td class="${u>=0?'pos':'neg'}">${fmtU(u)}</td><td>${tm(g.closeTime)}</td></tr>`}).join('')||'<tr><td colspan="10" style="color:var(--mu);text-align:center">yopilgan signal yo\'q</td></tr>';
+}
+/* Narxlarni har 15 soniyada yangilash — faol signallar P/L jonli bo'ladi */
+let pxBusy=false;
+async function livePx(){
+  if(pxBusy||busy||!CUR||!CUR.px)return;
+  const op=visible().filter(isOpen);if(!op.length)return;
+  pxBusy=true;
+  try{const m=await CUR.px();let ch=false;op.forEach(g=>{const p=m[g.sym];if(p>0&&PRICE[g.sym]!==p){PRICE[g.sym]=p;ch=true}});if(ch)render()}catch(e){}
+  pxBusy=false;
+}
+setInterval(livePx,15000);
+/* Telegram */
+async function tg(text,url){
+  if(!S.tok||!S.chat)return false;
+  const body={chat_id:S.chat,text,disable_web_page_preview:true};
+  if(url)body.reply_markup={inline_keyboard:[[{text:'TradingView da ochish',url}]]};
+  try{const r=await fetch(`https://api.telegram.org/bot${S.tok}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.ok}catch(e){return false}
+}
+async function notify(){
+  if(!S.tok||!S.chat)return;
+  for(const g of ALL){
+    if(g.time<Date.now()-Math.max(2*g.ltfMs,18e5)||notified.has(g.id)||!isOpen(g))continue;
+    notified.add(g.id);
+    const t=`${g.side==='BUY'?'🔵':'🔴'} ${g.side} ${g.sym}  [${engTxt(g)} · ${g.pattern}]\nTF: ${g.pair}\nEntry: ${fmt(g.entry)}\nSL (●): ${fmt(g.sl)}\nTP1 (${S.r1}R): ${fmt(g.tp1)}\nTP2 (${S.r2}R): ${fmt(g.tp2)}\nVaqt: ${tm(g.time)}`;
+    await tg(t,tv(g.sym));
+  }
+  localStorage.setItem(NKEY,JSON.stringify([...notified].slice(-500)));
+}
+/* UI */
+function openSet(){$('#sFee').value=S.fee||'bitget';$('#sFeeT').value=S.feeT;$('#sFeeM').value=S.feeM;$('#sCoins').value=S.coins||'';$('#sBlock').value=S.block||'';$('#sStab').checked=S.noStable!==false;$('#sSrc').value=S.src;$('#sP1').checked=S.pairs.h4;$('#sP2').checked=S.pairs.d1;$('#sP3').checked=S.pairs.h1!==false;$('#sTop').value=S.top;$('#sInt').value=S.int;$('#sSize').value=S.size;$('#sLev').value=S.lev;$('#sR1').value=S.r1;$('#sR2').value=S.r2;$('#sAge').value=S.age;$('#sTok').value=S.tok;$('#sChat').value=S.chat;$('#mod').classList.add('on')}
+const FEEP={bitget:[0.06,0.02],binance:[0.05,0.02],none:[0,0]};
+$('#sFee').onchange=e=>{const p=FEEP[e.target.value];if(p){$('#sFeeT').value=p[0];$('#sFeeM').value=p[1]}};
+['#sFeeT','#sFeeM'].forEach(id=>$(id).oninput=()=>{$('#sFee').value='custom'});
+$('#bSet').onclick=openSet;$('#mx').onclick=()=>$('#mod').classList.remove('on');
+$('#mod').onclick=e=>{if(e.target.id==='mod')$('#mod').classList.remove('on')};
+$('#sSave').onclick=()=>{
+  S={fee:$('#sFee').value,feeT:Math.max(0,+$('#sFeeT').value||0),feeM:Math.max(0,+$('#sFeeM').value||0),coins:$('#sCoins').value,block:$('#sBlock').value,noStable:$('#sStab').checked,src:$('#sSrc').value,pairs:{h4:$('#sP1').checked,d1:$('#sP2').checked,h1:$('#sP3').checked},top:Math.max(1,Math.min(60,+$('#sTop').value||20)),int:+$('#sInt').value,r1:+$('#sR1').value||1,r2:+$('#sR2').value||2,size:Math.max(1,+$('#sSize').value||10),lev:Math.max(1,+$('#sLev').value||1),age:Math.max(1,+$('#sAge').value||3),tok:$('#sTok').value.trim(),chat:$('#sChat').value.trim()};
+  localStorage.setItem(KEY,JSON.stringify(S));$('#mod').classList.remove('on');schedule();cycle();
+};
+$('#sTest').onclick=async()=>{S.tok=$('#sTok').value.trim();S.chat=$('#sChat').value.trim();alert(await tg('✅ Dot Signals: Telegram ulandi')?'Yuborildi':'Yuborilmadi (token/chat id ni tekshiring)')};
+$('#bRef').onclick=cycle;
+$('#q').oninput=e=>{filt.q=e.target.value.trim().toUpperCase();render()};
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{const k=c.dataset.k;filt[k]=c.dataset.v;document.querySelectorAll(`.chip[data-k="${k}"]`).forEach(x=>x.classList.toggle('on',x===c));render()});
+function buildReport(){
+  const V=visible();
+  const closed=V.filter(g=>g.status==='TP2'||g.status==='SL');
+  const open=V.filter(isOpen);
+  const sumFees=closed.reduce((a,g)=>a+(g.status==='TP2'?feeOf(g,g.tp2,'m'):feeOf(g,g.sl)),0);
+  const R=g=>g.status==='TP2'?S.r2:(g.status==='TP1'?null:(g.status==='SL'?-1:null));
+  const Rs=closed.map(g=>rrv(g));const Us=closed.map(g=>g.status==='TP2'?usd(g,g.tp2,'m'):usd(g,g.sl));
+  const sum=a=>a.reduce((x,y)=>x+y,0);
+  const wins=closed.filter(g=>g.status==='TP2'), losses=closed.filter(g=>g.status==='SL');
+  const wr=closed.length?(wins.length/closed.length*100):0;
+  const expR=Rs.length?sum(Rs)/Rs.length:0;
+  const pf=losses.length?(sum(wins.map(rrv))/sum(losses.map(g=>-rrv(g)))):(wins.length?Infinity:0);
+  let maxWin=0,maxLoss=0,cw=0,cl=0;
+  closed.slice().sort((a,b)=>a.closeTime-b.closeTime).forEach(g=>{
+    if(g.status==='TP2'){cw++;cl=0;maxWin=Math.max(maxWin,cw)} else {cl++;cw=0;maxLoss=Math.max(maxLoss,cl)}
+  });
+  let eq=0,peak=0,maxDD=0;
+  closed.slice().sort((a,b)=>a.closeTime-b.closeTime).forEach(g=>{eq+=(rrv(g));peak=Math.max(peak,eq);maxDD=Math.min(maxDD,eq-peak)});
+  const by=(keyFn)=>{const m={};closed.forEach(g=>{const k=keyFn(g);m[k]=m[k]||{n:0,w:0,R:0};m[k].n++;m[k].R+=(rrv(g));if(g.status==='TP2')m[k].w++});return m};
+  const byU=(keyFn)=>{const m={};closed.forEach(g=>{const k=keyFn(g);m[k]=m[k]||0;m[k]+=(g.status==='TP2'?usd(g,g.tp2,'m'):usd(g,g.sl))});return m};
+  const byPair=by(g=>g.pair), bySide=by(g=>g.side), bySym=by(g=>g.sym);
+  const byPairU=byU(g=>g.pair);
+  const topSym=Object.entries(bySym).sort((a,b)=>b[1].R-a[1].R).slice(0,8);
+  const worstSym=Object.entries(bySym).sort((a,b)=>a[1].R-b[1].R).slice(0,5);
+  const line=(k,v,u)=>`${k.padEnd(14,'.')} n=${v.n}, win-rate=${v.n?Math.round(v.w/v.n*100):0}%, jami R=${v.R.toFixed(2)}${u!=null?`, jami $=${fmtU(u)}`:``}, o'rtacha R=${(v.R/v.n||0).toFixed(2)}`;
+  const period = closed.length?`${tm(Math.min(...closed.map(g=>g.time)))} — ${tm(Math.max(...closed.map(g=>g.closeTime)))}`:'—';
+  const recent = closed.slice().sort((a,b)=>b.closeTime-a.closeTime).slice(0,30)
+    .map(g=>`${tm(g.closeTime)}  ${g.sym.padEnd(12)} ${g.side.padEnd(4)} ${g.pair.padEnd(8)} ${engTxt(g).padEnd(5)} entry=${fmt(g.entry)} sl=${fmt(g.sl)} tp2=${fmt(g.tp2)} -> ${(rrv(g)>0?'+':'')+rrv(g).toFixed(2)}R (${fmtU(g.status==='TP2'?usd(g,g.tp2,'m'):usd(g,g.sl))})`).join('\n');
+  return `DOT SIGNALS — STRATEGIYA TAHLILI
+Yaratilgan: ${new Date().toLocaleString()}
+Manba: ${CUR?CUR.name:'—'} · Top ${S.top} coin (hajm bo'yicha)
+Juftliklar: ${PAIRS.filter(p=>(S.pairs[p[0]]!==false)).map(p=>p[3]).join(', ')}
+Risk sozlamasi: SL = ● himoyalangan swing (1R), TP1 = ${S.r1}R, TP2 = ${S.r2}R
+Pozitsiya hajmi: har bir savdo $${S.size} (${S.lev}x), ya'ni miqdor = $${S.size}×${S.lev} / entry narxi
+Komissiya: taker ${S.feeT}% (kirish + SL), maker ${S.feeM}% (TP) — natijalar komissiya bilan (sof). Jami komissiya: -$${sumFees.toFixed(2)} (hajm $${S.size*S.lev}/savdo)
+Yoshi chegarasi: oxirgi ${S.age} kun
+Savdo qilinmaydi (filtr): ${S.block||'—'}${S.noStable!==false?' + avtomatik stabil filtr':''}
+Davr qamrovi (yopilgan signallar): ${period}
+
+=== UMUMIY ===
+Jami signal (shu oynada): ${V.length}  (faol: ${open.length}, yopilgan: ${closed.length})
+Win-rate (yopilganlar ichida, faqat TP2/SL hisoblanadi, TP1-da to'xtaganlar kirmaydi): ${wr.toFixed(1)}%  (${wins.length}W / ${losses.length}L)
+Expectancy: ${expR.toFixed(2)} R / signal
+Jami R (yopilganlar yig'indisi): ${sum(Rs).toFixed(2)} R
+Jami $ natija (yopilganlar, $${S.size}/savdo): ${fmtU(sum(Us))}
+Profit factor: ${isFinite(pf)?pf.toFixed(2):'∞ (zararsiz)'}
+Eng uzun ketma-ket win: ${maxWin}   Eng uzun ketma-ket loss: ${maxLoss}
+Max drawdown (R bo'yicha, ketma-ket yopilish tartibida): ${maxDD.toFixed(2)} R
+
+=== JUFTLIK BO'YICHA (H4->M15 vs D1->H1 vs H1->M5) ===
+${Object.entries(byPair).map(([k,v])=>line(k,v,byPairU[k])).join('\n')||'—'}
+
+=== TOMON BO'YICHA (BUY vs SELL) ===
+${Object.entries(bySide).map(([k,v])=>line(k,v)).join('\n')||'—'}
+
+=== ENG YAXSHI COINLAR (R bo'yicha) ===
+${topSym.map(([k,v])=>line(k,v)).join('\n')||'—'}
+
+=== ENG YOMON COINLAR (R bo'yicha) ===
+${worstSym.map(([k,v])=>line(k,v)).join('\n')||'—'}
+
+=== OXIRGI 30 TA YOPILGAN SIGNAL ===
+${recent||'(hali yo\'q)'}
+
+Izoh: bu real savdo natijasi emas — ● signalining o'zidan hisoblangan taxminiy backtest (TP/SL = ● swing va R ko'paytmasi asosida). Komissiya hisobga olingan; slippage va funding rate hisobga olinmagan.`;
+}
+function exportJSON(){
+  const V=visible();
+  return JSON.stringify({generated:new Date().toISOString(),source:CUR?CUR.name:null,settings:S,signals:V},null,2);
+}
+$('#bExp').onclick=()=>{$('#eText').value=buildReport();$('#emod').classList.add('on')};
+$('#ex').onclick=()=>$('#emod').classList.remove('on');
+$('#emod').onclick=e=>{if(e.target.id==='emod')$('#emod').classList.remove('on')};
+$('#eCopy').onclick=()=>{$('#eText').select();navigator.clipboard&&navigator.clipboard.writeText($('#eText').value);const b=$('#eCopy');const o=b.textContent;b.textContent='✓ nusxalandi';setTimeout(()=>b.textContent=o,1200)};
+function dl(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click()}
+$('#eDl').onclick=()=>dl('dot-signals-tahlil.txt',$('#eText').value,'text/plain');
+$('#eJson').onclick=()=>dl('dot-signals-tahlil.json',exportJSON(),'application/json');
+function schedule(){clearInterval(timer);timer=setInterval(cycle,S.int*1000)}
+schedule();cycle();
+</script>
+</body>
+</html>
