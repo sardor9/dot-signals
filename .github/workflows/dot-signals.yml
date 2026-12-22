@@ -7,6 +7,10 @@ on:
         description: "Telegramga test xabar yuborish"
         type: boolean
         default: false
+      max_age_bars:
+        description: "Signal yoshi (sham). Odatda 3. Tekshirish uchun 72 qo'ying: oxirgi 3 kundagi faol signallar yuboriladi"
+        type: string
+        default: "3"
   repository_dispatch:
     types: [scan]
   # zaxira: GitHub ning o'z jadvali (kechikishi mumkin)
@@ -14,6 +18,8 @@ on:
     - cron: "17 * * * *"
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
   group: dot-signals
   cancel-in-progress: false
@@ -21,6 +27,9 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +41,8 @@ jobs:
           TG_CHAT: ${{ secrets.TG_CHAT }}
           PAIRS: d1h1
           TOP_N: "20"
+          HISTORY_DAYS: "14"
+          MAX_AGE_BARS: ${{ inputs.max_age_bars || '3' }}
           TEST_MESSAGE: ${{ inputs.test }}
         run: node scan.js
       - name: Holatni saqlash
@@ -45,3 +56,17 @@ jobs:
             git pull --rebase --autostash || true
             git push
           fi
+      # --- Dashboard (GitHub Pages). Sozlanmagan bo'lsa ham Telegram signallari ishlayveradi ---
+      - name: Pages sozlash
+        id: pages
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+      - name: Dashboard faylini yuklash
+        if: steps.pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - name: Dashboard ni joylash
+        id: deployment
+        if: steps.pages.outcome == 'success'
+        uses: actions/deploy-pages@v4
