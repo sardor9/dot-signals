@@ -6,7 +6,7 @@ H4 bot (`h4bot`) kabi: GitHub Actions + Telegram + cron-job.org.
 
 ## Qadamlar
 
-**1. Yangi repo.** GitHub → New repository → nom: `dot-signals-bot` (Private tavsiya). *Add file → Upload files*: shu papka ichidagi **hamma narsani** (`.github` papkasi ham!) sudrab tashlang → Commit.
+**1. Yangi repo.** GitHub → New repository → nom: `dot-signals-bot`. **Dashboard (Pages) bepul hisobda faqat Public repoda ishlaydi** (h4bot kabi). Public bo'lsa signallar ro'yxati ham hamma uchun ochiq bo'ladi (Telegram token/chat esa Secrets da, ko'rinmaydi). Dashboard kerak bo'lmasa Private qiling: Telegram signallari baribir ishlaydi. *Add file → Upload files*: shu papka ichidagi **hamma narsani** (`.github` papkasi ham!) sudrab tashlang → Commit.
 > Windows'da `.github` ko'rinadi. Macda ko'rinmasa: `Cmd + Shift + .`
 
 **2. Secrets.** Repo → Settings → Secrets and variables → Actions → New repository secret:
@@ -28,6 +28,23 @@ cron-job.org → Create cronjob:
 - Jadval: **har soatda, 02-daqiqada** (D1→H1 signali soat boshida shakllanadi). Muvaffaqiyatli javob: 204.
 
 GitHub'ning o'z jadvali (`17 * * * *`) zaxira sifatida yoqilgan. U kechikadi, lekin takror xabar yubormaydi (`state/sent.json` dedupe).
+
+## Dashboard (GitHub Pages)
+Har soat Action `docs/data.json` ni yangilaydi, `docs/index.html` shuni ko'rsatadi (statistika, faol signallar P/L, tarix, Tahlil hisoboti, komissiya sozlamalari).
+1. Repo → **Settings → Pages → Source: GitHub Actions** (bir marta).
+2. Actions → Dot Signals → Run workflow. Tugagach manzil: `https://<GITHUB_USER>.github.io/dot-signals-bot/` (run sahifasida ham ko'rinadi).
+3. Sahifa tepasida "yangilangan HH:MM" yozuvi bor. 3 soatdan eski bo'lsa **qizil ogohlantirish** chiqadi: demak Action ishlamayapti.
+
+Dashboard ma'lumotni github.io dan oladi (Binance kerak emas), shuning uchun VPN kerak bo'lmasligi mumkin. Narx har soat yangilanadi. Brauzer Binance'ga ulana olsa, faol signallar narxi har 15 soniyada jonlanadi.
+
+## Signal kelmayapti? Shu tartibda tekshiring
+1. **Dashboard** ochilmayaptimi yoki "data.json topilmadi" / "ma'lumot eski" desa, Action ishlamayapti (2–3-bandlar).
+2. **Actions** bo'limida "Dot Signals" runlari bormi? Yo'q bo'lsa: `.github` papkasi yuklanmagan yoki cron-job.org ishlamayapti (cron-job.org → History: javob **204** bo'lishi kerak; 401/403 — token, 404 — URL yoki fayl nomi xato).
+3. **Run workflow → test ✓** → Telegramga "✅ test" kelmasa: Secrets (`TG_TOKEN`, `TG_CHAT`) yoki botga `/start` yozilmagan.
+4. **Run workflow → `max_age_bars` = 72** → oxirgi 3 kundagi *hali faol* signallar yuboriladi. Run logida (yoki "Summary" tabida) **"Faol signallar: N ta"** yozuvi bor:
+   - N = 0 → hozir faol signal yo'q (D1→H1 signallari kam, ba'zan bir necha soat jim bo'ladi). Bu xato emas.
+   - N > 0 lekin Telegramga kelmadi → logda "Telegram xatosi" qatorini o'qing.
+5. Logda hamma manba uchun "HTTP 451/403" chiqsa — ⚠️ xabari keladi (GitHub serverlari bloklangan).
 
 ## Nima keladi
 ```
